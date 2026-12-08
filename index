@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrostRadar 1.2 – Silkeborg</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  #kort { position: fixed; inset: 0; height: 100dvh; }
+  #titel { position: fixed; top: 0; left: 0; right: 0; z-index: 2; margin: 0; padding: 8px 12px;
+           font-size: 1.1rem; background: rgba(255,255,255,.92); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  #besked { position: fixed; top: 48px; left: 12px; right: 12px; z-index: 2; display: none;
+            padding: 8px 12px; background: #fff3cd; border-radius: 6px; }
+  .maplibregl-popup-content { max-width: min(300px, 85vw); max-height: 50dvh; overflow: auto; }
+  #panel { position:fixed; z-index:1; top:48px; left:12px; width:min(340px,calc(100vw - 24px)); box-sizing:border-box; background:#fff; border-radius:12px; box-shadow:0 3px 18px #18314b25; padding:12px; color:#18314b; max-height:60dvh; overflow:auto; }
+  #besked {z-index:3; top:auto; bottom:100px; right:55px;}
+  #tal {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:9px 0;}
+  #tal div {background:#f0f5fa;border-radius:8px;padding:8px 3px;text-align:center; font-size:11px;}
+  #tal strong {display:block;font-size:17px;white-space:nowrap;}
+  button {min-height:44px; border:0;border-radius:8px;background:#164e80;color:white;font:inherit;padding:8px 12px;cursor:pointer;}
+  #opdater {width:100%;} #status, #note {font-size:11px;color:#516173;margin:6px 0;}
+  #forklaring {display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;margin:8px 0;}
+  #forklaring span {display:flex;align-items:center;gap:5px;}
+  #forklaring i {width:12px;height:12px;border-radius:50%;display:inline-block;}
+  .maplibregl-ctrl-group button {width:44px;height:44px;} .maplibregl-popup-close-button {background:transparent;color:#18314b;min-width:44px;min-height:44px;font-size:22px;}
+  .maplibregl-popup-content {padding:16px 38px 16px 14px;} .måling {font-size:25px;font-weight:700;margin:8px 0;} .detalje {margin:8px 0;font-size:13px;} .detalje small {display:block;color:#516173;}
+  #valg {display:flex;gap:5px;margin:9px 0;} #valg button {flex:1;padding:5px;font-size:12px;background:#e8eff6;color:#18314b;} #valg button[aria-pressed=true]{background:#164e80;color:white;} #tidvalg {display:flex;gap:6px;align-items:end;margin:8px 0;} #tidvalg label{flex:1;min-width:0;font-size:11px;} #tidvalg input{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #bdcbd8;border-radius:6px;font:inherit;font-size:14px;} #tidvalg[hidden]{display:none;} #trin {display:flex;gap:5px;margin-bottom:8px;} #trin[hidden]{display:none;} #trin button{flex:1;font-size:12px;padding:5px;}
+
+  #panel {max-height:70dvh;} #panel input,#panel select {min-height:44px;max-width:100%;box-sizing:border-box;font:inherit;border:1px solid #aab9c8;border-radius:6px;padding:5px;} .linje{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:7px 0;} .linje>*{flex:1;min-width:0;} #slider{width:100%;} #graf{width:100%;height:130px;} #områdeNavn{display:block;} #panel a{display:block;padding:12px 0;color:inherit;} body.mørk #panel,body.mørk #titel,body.mørk .maplibregl-popup-content{background:#152335;color:#e5efff;} body.mørk #tal div{background:#26394e;} body.mørk #status,body.mørk #note{color:#c1d3e8;} body.mørk input,body.mørk select{background:#26394e;color:white;} body.mørk #kort canvas{filter:brightness(.72);} #panel label{font-size:12px;} #panel summary{min-height:44px;line-height:44px;cursor:pointer;} #panel[hidden]{display:none;} #panelKnap{position:fixed;right:12px;top:2px;z-index:4;min-height:38px;} @media(max-width:600px){#panel{max-height:55dvh;top:50px;} #titel{padding-right:100px;}}
+</style>
+</head>
+<body>
+<h1 id="titel">❄ FrostRadar 1.2 – Silkeborg</h1>
+<div id="besked" role="status"></div>
+<div id="kort"></div>
+<section id="panel" aria-label="Temperaturoversigt">
+  <strong id="områdeNavn">Silkeborg og omegn · ca. 50 km</strong>
+  <details><summary>Område og favoritter</summary><div class="linje"><label>Længdegrad<input id="lon" type="number" step="0.0001" value="9.5451"></label><label>Breddegrad<input id="lat" type="number" step="0.0001" value="56.1697"></label></div><div class="linje"><label>Radius (km)<input id="radius" type="number" min="5" max="100" value="50"></label><button id="område">Vis område</button></div><button id="vælgKort">Vælg centrum på kortet</button><div class="linje"><input id="favnavn" placeholder="Navn på favorit"><button id="gemFav">Gem</button></div><div class="linje"><select id="favoritter" aria-label="Favoritter"></select><button id="hentFav">Vis</button><button id="sletFav">Slet</button></div></details>
+  <div class="linje"><button id="tema">Mørkt tema</button><button id="flader">Temperaturflader</button></div>
+  <a href="https://www.dmi.dk/radar" target="_blank" rel="noopener">Åbn DMI nedbørsradar ↗ (eksternt)</a>
+  <div id="valg"><button data-mode="historik" aria-pressed="false">Historik</button><button data-mode="nu" aria-pressed="true">Lige nu</button><button data-mode="fremtid" aria-pressed="false">Prognose</button></div>
+  <div id="tidvalg" hidden><label>Dato<input id="dato" type="date"></label><label>Klokkeslæt<input id="time" type="time" step="3600"></label></div>
+  <div id="trin" hidden><button id="tilbage">−1 time</button><button id="frem">+1 time</button><button id="afspil">Afspil</button></div>
+  <div id="tidslinje" hidden><label>Time på valgt dato<input id="slider" type="range" min="0" max="23" value="0"></label></div>
+  <details id="grafPanel"><summary>Temperaturgraf · centrum</summary><canvas id="graf" width="320" height="130" aria-label="Temperaturgraf"></canvas><div id="grafStatus">Vælg prognose for at se grafen.</div></details>
+  <div id="status" role="status">Indlæser data …</div>
+  <div id="tal"><div>Laveste<strong id="min">–</strong></div><div>Højeste<strong id="max">–</strong></div><div>Gns.<strong id="gns">–</strong></div><div>Frost<strong id="frost">–</strong></div></div>
+  <div id="forklaring"><span><i style="background:#7435a5"></i>Under −10°</span><span><i style="background:#2454c6"></i>−10 til −5°</span><span><i style="background:#419bdc"></i>−5 til under 0°</span><span><i style="background:#eab308"></i>0 til 3°</span><span><i style="background:#26944e"></i>Over 3°</span></div>
+  <button id="opdater">↻ Opdater målinger</button>
+  <div id="note">Lufttemperatur, ikke jordfrost eller glatføre. Tryk på en station for detaljer. Opdateres hvert 10. minut.</div>
+</section><button id="panelKnap">Skjul panel</button>
+<script>
+const kort = new maplibregl.Map({
+  container: 'kort',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  bounds: [[8.73, 55.71], [10.36, 56.63]], // erstat med områdets [[vest, syd], [øst, nord]]
+  attributionControl: false
+});
+kort.addControl(new maplibregl.AttributionControl({
+  compact: false, // kreditering skal altid være synlig
+  customAttribution: ['Data fra DMI']
+}));
+kort.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+function visBesked(tekst) {
+  const el = document.getElementById('besked');
+  el.textContent = tekst;
+  el.style.display = 'block';
+}
+
+// Kildernes navne til fejlbeskeder
+const kildenavne = {};
+function tilføjKilde(id, navn, kilde) {
+  kildenavne[id] = navn;
+  kort.addSource(id, kilde);
+}
+
+kort.on('error', hændelse => {
+  console.error(hændelse.error);
+  const navn = kildenavne[hændelse.sourceId];
+  visBesked(navn ? 'Kunne ikke hente data fra ' + navn + '. Prøv at genindlæse siden.'
+                 : 'Der skete en fejl på kortet. Prøv at genindlæse siden.');
+});
+
+kort.on('load', () => {
+  const basis = 'https://opendataapi.dmi.dk/v2/metObs/collections/observation/items?parameterId=';
+  let mode='nu', timer=null, centrum=[9.5451,56.1697], radius=50, flader=false, vælgCentrum=false;
+  const el=id=>document.getElementById(id);
+  function bbox(){const dy=radius/111.2, dx=dy/Math.cos(centrum[1]*Math.PI/180);return [centrum[0]-dx,centrum[1]-dy,centrum[0]+dx,centrum[1]+dy];}
+  function dugpunkt(t,r){if(!Number.isFinite(t)||!Number.isFinite(r)||r<=0||r>100)return null;const a=17.62,b=243.12,g=Math.log(r/100)+a*t/(b+t);return b*g/(a-g);}
+  function rim(t,d){return d===null?'Ukendt':t<=2&&d<=0&&t-d<=3?'Mulig rimfrost (indikativt)':'Ingen tydelig indikation';}
+  function dugtekst(t,r){const d=dugpunkt(t,r);return 'Dugpunkt: '+(d===null?'–':format(d)+' °C')+' · '+rim(t,d);}
+  el('panelKnap').onclick=()=>{el('panel').hidden=!el('panel').hidden;el('panelKnap').textContent=el('panel').hidden?'Vis panel':'Skjul panel';};
+  const læsGem=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f;}catch{return f;}};
+  const gem=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{visBesked('Browseren tillader ikke lokal lagring.');}};
+  let favoritter=læsGem('frost-favoritter',[]);
+  function favListe(){el('favoritter').replaceChildren();favoritter.forEach((f,i)=>el('favoritter').add(new Option(f.navn,String(i))));}
+  favListe();
+  function tema(v){document.body.classList.toggle('mørk',v);el('tema').textContent=v?'Lyst tema':'Mørkt tema';gem('frost-tema',v);}
+  tema(læsGem('frost-tema',false));el('tema').onclick=()=>tema(!document.body.classList.contains('mørk'));
+  function område(){const x=Number(el('lon').value),y=Number(el('lat').value),r=Number(el('radius').value);if(![x,y,r].every(Number.isFinite)||x<7.8||x>15.3||y<54.5||y>57.8||r<5||r>100){visBesked('Vælg et centrum i Danmark og radius 5–100 km.');return;}centrum=[x,y];radius=r;const b=bbox();kort.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45});el('områdeNavn').textContent=`Valgt område · ${r} km`;opdater();}
+  el('område').onclick=område;el('vælgKort').onclick=()=>{vælgCentrum=true;status.textContent='Tryk på kortet for nyt centrum.';};kort.on('click',e=>{if(!vælgCentrum)return;vælgCentrum=false;el('lon').value=e.lngLat.lng.toFixed(4);el('lat').value=e.lngLat.lat.toFixed(4);område();});
+  el('gemFav').onclick=()=>{const navn=el('favnavn').value.trim();if(!navn)return;favoritter.push({navn,centrum:[...centrum],radius});gem('frost-favoritter',favoritter);favListe();};
+  el('hentFav').onclick=()=>{const f=favoritter[Number(el('favoritter').value)];if(!f)return;el('lon').value=f.centrum[0];el('lat').value=f.centrum[1];el('radius').value=f.radius;område();};
+  el('sletFav').onclick=()=>{if(!favoritter.length)return;favoritter.splice(Number(el('favoritter').value),1);gem('frost-favoritter',favoritter);favListe();};
+  const dato=document.getElementById('dato'), time=document.getElementById('time');
+  function sætTid(d){const lokal=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString();dato.value=lokal.slice(0,10);time.value=lokal.slice(11,16);el('slider').value=d.getHours();}
+  function valgtTid(){return new Date(dato.value+'T'+time.value);}
+  const adresse = p => basis + p + (mode==='historik'?'&datetime='+encodeURIComponent(new Date(valgtTid().getTime()-3600000).toISOString()+'/'+valgtTid().toISOString()):'&period=latest-hour') + '&bbox='+bbox().join(',')+'&limit=1000';
+  const prognoseBasis='https://opendataapi.dmi.dk/v1/forecastedr/collections/harmonie_dini_sf/';
+  const prognoseAdresse=()=>prognoseBasis+'cube?bbox='+bbox().join(',')+'&crs=crs84&parameter-name=temperature-2m,relative-humidity-2m,wind-speed&f=GeoJSON&datetime='+encodeURIComponent(valgtTid().toISOString());
+  const grafAdresse=()=>prognoseBasis+'position?coords='+encodeURIComponent(`POINT(${centrum.join(' ')})`)+'&crs=crs84&parameter-name=temperature-2m&f=GeoJSON&datetime='+encodeURIComponent(new Date().toISOString()+'/'+new Date(Date.now()+7*86400000).toISOString());
+
+  sætTid(new Date());
+  const kilder = {temperatur:'temp_dry', fugt:'humidity', vind:'wind_speed'};
+  const navne = {temperatur:'DMI temperatur',fugt:'DMI luftfugtighed',vind:'DMI vindhastighed'};
+  const status = document.getElementById('status');
+  const format = (n, decimal=1) => Number(n).toLocaleString('da-DK',{maximumFractionDigits:decimal,minimumFractionDigits:decimal});
+  const tid = t => t ? new Date(t).toLocaleString('da-DK',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : 'Ukendt';
+  const værdi = ['to-number',['get','value']];
+  const farve = ['case',['<',værdi,-10],'#7435a5',['<',værdi,-5],'#2454c6',['<',værdi,0],'#419bdc',['<=',værdi,3],'#eab308','#26944e'];
+  for (const [id,p] of Object.entries(kilder)) {
+    tilføjKilde(id,navne[id],{type:'geojson',data:adresse(p),maxzoom:18});
+    // Hjælpelag gør observationerne tilgængelige for stationsvisningen.
+    kort.addLayer({id:id+'-observationer',type:'circle',source:id,paint:{'circle-radius':1,'circle-opacity':0}});
+  }
+  const stationer = {};
+  const indenfor = koordinat => {
+    if (!koordinat || koordinat.length<2) return false;
+    const rad = Math.PI/180, a=centrum[1]*rad, b=koordinat[1]*rad;
+    const h=Math.sin((b-a)/2)**2+Math.cos(a)*Math.cos(b)*Math.sin((koordinat[0]-centrum[0])*rad/2)**2;
+    return 12742*Math.asin(Math.sqrt(Math.min(1,h))) <=radius;
+  };
+  let popup;
+  const prognoseVærdi=['-', ['to-number',['get','temperature-2m']],273.15];
+  const prognoseFarve=['case',['<',prognoseVærdi,-10],'#7435a5',['<',prognoseVærdi,-5],'#2454c6',['<',prognoseVærdi,0],'#419bdc',['<=',prognoseVærdi,3],'#eab308','#26944e'];
+  function visPrognose(e){const p=e.features[0].properties; const el=document.createElement('div'); const t=Number(p['temperature-2m'])-273.15; el.textContent='DMI-prognose | '+format(t)+' °C | '+tid(p.step)+' | Luftfugtighed: '+(p['relative-humidity-2m']??'–')+' % | Vind: '+(p['wind-speed']??'–')+' m/s | '+dugtekst(t,Number(p['relative-humidity-2m'])); if(popup)popup.remove();popup=new maplibregl.Popup({maxWidth:'300px'}).setLngLat(e.features[0].geometry.coordinates).setDOMContent(el).addTo(kort);}
+  function prognoseKilde(){if(kort.getSource('prognose')){kort.getSource('prognose').setData(prognoseAdresse());return;}
+    tilføjKilde('prognose','DMI-prognose',{type:'geojson',data:prognoseAdresse()});
+    kort.addLayer({id:'prognose-flade',type:'circle',source:'prognose',filter:['has','temperature-2m'],layout:{visibility:'none'},paint:{'circle-radius':['interpolate',['exponential',2],['zoom'],6,2,10,12,14,192],'circle-color':prognoseFarve,'circle-opacity':0.55,'circle-blur':0.35}});
+    kort.addLayer({id:'prognose-punkt',type:'circle',source:'prognose',filter:['has','temperature-2m'],paint:{'circle-radius':24,'circle-color':prognoseFarve,'circle-stroke-width':2,'circle-stroke-color':'white'}});
+    kort.addLayer({id:'prognose-tekst',type:'symbol',source:'prognose',layout:{'text-field':['concat',['to-string',['round',prognoseVærdi]],'°'],'text-size':13,'text-allow-overlap':true},paint:{'text-color':'white'}});
+    kort.on('click','prognose-punkt',visPrognose);
+  }
+
+  function læs(id) {
+    const nyeste = new Map();
+    for (const f of kort.querySourceFeatures(id)) {
+      const p=f.properties;
+      if (!p || p.value===null || p.value==='' || !Number.isFinite(Number(p.value)) || !p.stationId || !indenfor(f.geometry.coordinates)) continue;
+      if (!nyeste.has(p.stationId) || Date.parse(p.observed)>Date.parse(nyeste.get(p.stationId).observed)) nyeste.set(p.stationId,p);
+    }
+    return nyeste;
+  }
+  function optegn() {
+    if(mode==='fremtid'){
+      if(!kort.getSource('prognose')||!kort.isSourceLoaded('prognose'))return;
+      const poster=kort.querySourceFeatures('prognose').filter(f=>f.properties['temperature-2m']!=null && Number.isFinite(Number(f.properties['temperature-2m'])));
+      const unikke=[...new Map(poster.filter(f=>indenfor(f.geometry.coordinates)).map(f=>[f.geometry.coordinates.join(','),Number(f.properties['temperature-2m'])-273.15])).values()];const t=unikke.length?Math.min(...unikke):null;
+      ['min','max','gns','frost'].forEach(id=>document.getElementById(id).textContent='–');
+      if(t!==null){[format(t)+'°',format(Math.max(...unikke))+'°',format(unikke.reduce((a,b)=>a+b,0)/unikke.length)+'°',String(unikke.filter(v=>v<0).length)].forEach((v,i)=>el(['min','max','gns','frost'][i]).textContent=v);} status.textContent=t===null?'Ingen prognose for tidspunktet. Prøv en nærmere dato.':`${unikke.length} modelpunkter i indlæst område · ${tid(poster[0].properties.step)}`;return;
+    }
+    if (!kort.isSourceLoaded('temperatur')) return;
+    for (const id of Object.keys(kilder)) stationer[id]=læs(id);
+    const poster=[...stationer.temperatur.values()];
+    const filter=['any', ['==',['get','stationId'],''],...poster.map(p=>['all',['==',['get','stationId'],p.stationId],['==',['get','observed'],p.observed]])];
+    const nøgle=JSON.stringify(filter);
+    if(nøgle!==sidsteFilter){sidsteFilter=nøgle;kort.setFilter('temperatur-punkter',filter);kort.setFilter('temperatur-tekst',filter);kort.setFilter('temperatur-flade',filter);}
+    const tal=poster.map(p=>Number(p.value));
+    const værdier=tal.length?[format(Math.min(...tal))+'°',format(Math.max(...tal))+'°',format(tal.reduce((a,b)=>a+b,0)/tal.length)+'°',String(tal.filter(n=>n<0).length)]:['–','–','–','–'];
+    ['min','max','gns','frost'].forEach((id,i)=>document.getElementById(id).textContent=værdier[i]);
+    status.textContent=tal.length?`${tal.length} stationer i kortets indlæste område · nyeste måling ${tid(poster.map(p=>p.observed).sort().at(-1))}`:'Ingen temperaturmålinger i det indlæste område. Prøv at zoome ud eller opdatere.';
+  }
+  kort.addLayer({id:'temperatur-flade',type:'circle',source:'temperatur',layout:{visibility:'none'},paint:{'circle-radius':60,'circle-color':farve,'circle-opacity':0.35,'circle-blur':0.9}});
+  kort.addLayer({id:'temperatur-punkter',type:'circle',source:'temperatur',filter:['==',['get','stationId'],''],paint:{'circle-radius':21,'circle-color':farve,'circle-stroke-width':2,'circle-stroke-color':'white'}});
+  kort.addLayer({id:'temperatur-tekst',type:'symbol',source:'temperatur',filter:['==',['get','stationId'],''],layout:{'text-field':['concat',['to-string',['get','value']],'°'],'text-size':12,'text-allow-overlap':true},paint:{'text-color':'#ffffff','text-halo-color':'#000000','text-halo-width':0.5}});
+  function visStation(e) {
+    const p=e.features[0].properties;
+    const el=document.createElement('div');
+    const overskrift=document.createElement('strong');overskrift.textContent='DMI-station '+p.stationId;el.append(overskrift);
+    const temp=document.createElement('div');temp.className='måling';temp.textContent=format(p.value)+' °C';el.append(temp);
+    function række(navn,måling,enhed) {
+      const d=document.createElement('div');d.className='detalje';d.textContent=navn+': '+(måling?format(måling.value)+' '+enhed:'Ingen måling');
+      if(måling){const s=document.createElement('small');s.textContent=tid(måling.observed);d.append(s);} el.append(d);
+    }
+    række('Temperatur',p,'°C');række('Luftfugtighed',stationer.fugt?.get(p.stationId),'%');række('Vindhastighed',stationer.vind?.get(p.stationId),'m/s');
+    const frost=document.createElement('strong');frost.textContent=Number(p.value)<0?'Frost ved stationen':Number(p.value)<=3?'Tæt på frysepunktet':'Plusgrader';el.append(frost);const dug=document.createElement('div');dug.className='detalje';dug.textContent=dugtekst(Number(p.value),Number(stationer.fugt?.get(p.stationId)?.value));el.append(dug);
+    if(popup)popup.remove();popup=new maplibregl.Popup({maxWidth:'300px'}).setLngLat(e.features[0].geometry.coordinates).setDOMContent(el).addTo(kort);
+  }
+  kort.on('click','temperatur-punkter',visStation);
+  let sidsteFilter = '';
+  function fladeVis(){for(const id of ['temperatur-flade','prognose-flade'])if(kort.getLayer(id))kort.setLayoutProperty(id,'visibility',flader&&(id==='prognose-flade')===(mode==='fremtid')?'visible':'none');}
+  el('flader').onclick=()=>{flader=!flader;el('flader').textContent=flader?'Skjul temperaturflader':'Temperaturflader';fladeVis();};
+  function grafKilde(){if(kort.getSource('grafdata'))kort.getSource('grafdata').setData(grafAdresse());else{tilføjKilde('grafdata','DMI temperaturgraf',{type:'geojson',data:grafAdresse()});kort.addLayer({id:'grafdata-punkt',source:'grafdata',type:'circle',paint:{'circle-radius':1,'circle-opacity':0}});}}
+  function tegnGraf(){if(mode!=='fremtid'||!el('grafPanel').open||!kort.getSource('grafdata')||!kort.isSourceLoaded('grafdata'))return;const c=el('graf'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);const data=[...new Map(kort.querySourceFeatures('grafdata').filter(f=>f.properties.step&&f.properties['temperature-2m']!=null).map(f=>[Date.parse(f.properties.step),Number(f.properties['temperature-2m'])-273.15])).entries()].filter(p=>p.every(Number.isFinite)).sort((a,b)=>a[0]-b[0]);if(!data.length){el('grafStatus').textContent='Ingen tilgængelige prognosedata ved centrum.';return;}const lo=Math.min(0,...data.map(p=>p[1]))-1,hi=Math.max(0,...data.map(p=>p[1]))+1,start=Date.now(),slut=start+7*86400000;const x=t=>30+(t-start)/(slut-start)*280,y=t=>110-(t-lo)/(hi-lo)*95;ctx.strokeStyle='#8296ac';ctx.beginPath();ctx.moveTo(30,y(0));ctx.lineTo(310,y(0));ctx.stroke();ctx.fillStyle='#8296ac';ctx.fillText('0°',5,y(0));ctx.strokeStyle='#3498db';ctx.lineWidth=2;ctx.beginPath();data.forEach((p,i)=>{if(!i||p[0]-data[i-1][0]>10800000)ctx.moveTo(x(p[0]),y(p[1]));else ctx.lineTo(x(p[0]),y(p[1]));});ctx.stroke();ctx.font='10px sans-serif';for(let i=0;i<7;i++)ctx.fillText(new Date(start+i*86400000).toLocaleDateString('da-DK',{day:'numeric',month:'numeric'}),30+i*40,125);el('grafStatus').textContent=`${data.length} prognosetider · til ${tid(new Date(data.at(-1)[0]))}. Tomme dage betyder ingen data.`;}
+  kort.on('idle',tegnGraf);el('grafPanel').ontoggle=()=>{if(el('grafPanel').open&&mode==='fremtid')grafKilde();};
+
+  kort.on('idle',optegn);
+  // Opdaterer de direkte kildeadresser uden en separat datahentning.
+  function opdater() {
+    if(popup)popup.remove();status.textContent='Indlæser data …';document.getElementById('besked').style.display='none';
+    for(const id of ['min','max','gns','frost'])document.getElementById(id).textContent='–';
+    if(mode!=='nu' && (!Number.isFinite(valgtTid().getTime()) || (mode==='historik' && valgtTid()>new Date()) || (mode==='fremtid' && (valgtTid()<new Date(Date.now()-3600000)||valgtTid()>new Date(Date.now()+7*86400000))))) {status.textContent='Vælg en gyldig dato og tid for visningen.';return;}
+    for(const id of ['temperatur-punkter','temperatur-tekst'])kort.setLayoutProperty(id,'visibility',mode==='fremtid'?'none':'visible');
+    if(mode==='fremtid'){prognoseKilde();if(el('grafPanel').open)grafKilde();}
+    else for(const [id,p] of Object.entries(kilder)) kort.getSource(id).setData(adresse(p));
+    fladeVis();for(const id of ['prognose-punkt','prognose-tekst'])if(kort.getLayer(id))kort.setLayoutProperty(id,'visibility',mode==='fremtid'?'visible':'none');
+  }
+  document.getElementById('opdater').addEventListener('click',opdater);
+  function stop(){clearInterval(timer);timer=null;document.getElementById('afspil').textContent='Afspil';}
+  document.querySelectorAll('#valg button').forEach(b=>b.onclick=()=>{stop();mode=b.dataset.mode;document.querySelectorAll('#valg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.getElementById('tidvalg').hidden=mode==='nu';document.getElementById('trin').hidden=mode==='nu';el('tidslinje').hidden=mode==='nu';el('grafStatus').textContent=mode==='fremtid'?'Indlæser prognose …':'Vælg prognose for graf.';if(mode!=='fremtid')el('graf').getContext('2d').clearRect(0,0,320,130); const d=new Date();d.setMinutes(0,0,0);d.setHours(d.getHours()+(mode==='fremtid'?2:-1));sætTid(d);document.getElementById('note').textContent=mode==='fremtid'?'Modelpunkter, ikke målestationer. Op til syv dage kan vælges; DMI kan have kortere horisont. Flader er omtrentlige farvezoner, ikke interpolation.':'Lufttemperatur, ikke jordfrost eller glatføre. Tryk på en station for detaljer.';opdater();});
+  el('slider').onchange=()=>{stop();time.value=String(el('slider').value).padStart(2,'0')+':00';opdater();};
+  dato.onchange=time.onchange=()=>{stop();opdater();};
+  function trin(n){const d=new Date(valgtTid().getTime()+n*3600000);if((mode==='historik'&&d>new Date())||(mode==='fremtid'&&(d<new Date(Date.now()-3600000)||d>new Date(Date.now()+7*86400000)))){stop();return;}sætTid(d);opdater();}
+  document.getElementById('tilbage').onclick=()=>{stop();trin(-1);};document.getElementById('frem').onclick=()=>{stop();trin(1);};
+  document.getElementById('afspil').onclick=()=>{if(timer){stop();return;}document.getElementById('afspil').textContent='Stop';timer=setInterval(()=>trin(1),8000);};
+  setInterval(()=>{if(mode==='nu')opdater();},600000);
+});
+</script>
+</body>
+</html>
